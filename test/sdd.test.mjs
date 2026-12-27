@@ -27,7 +27,8 @@ test('init y sync', (t) => {
   assert.match(text('.opencode/commands/os-verify.md'), /subagent: true/);
   assert.equal(JSON.parse(text('opencode.json')).autoupdate, false);
   assert.equal(JSON.parse(text('.claude/settings.json')).model, 'opus');
-  assert.ok(fs.lstatSync(file('.claude/skills/openspec-verify-change')).isDirectory()); // copia, no enlace
+  // En Linux OpenSpec enlaza las skills; en Windows las copia
+  assert.equal(fs.lstatSync(file('.claude/skills/openspec-verify-change')).isSymbolicLink(), process.platform !== 'win32');
   assert.match(text('openspec/config.yaml'), /Language: Spanish[\s\S]*MariaDB/);
   assert.match(text('.claude/commands/os-apply.md'), /allowed-tools:[\s\S]*Skill\(openspec-apply-change\)/);
   assert.ok(!fs.existsSync(file('AGENTS.md'))); // proyecto existente: no se añade la base

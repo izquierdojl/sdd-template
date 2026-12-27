@@ -30,7 +30,7 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 - Claude Code: `.claude/commands/os-*.md` (`model`, `context: fork`, `background: false`, `allowed-tools`). Se usan comandos y no skills para que OpenCode no los duplique.
 - OpenCode: `.opencode/commands/os-*.md` (`model`, `subagent`).
 - OpenSpec guarda el perfil como ajuste global: el instalador usa un `XDG_CONFIG_HOME` temporal.
-- `--scope project`: sin ello las skills van a `~/.agents/skills`. Quedan en `.agents/skills`; el instalador cambia los enlaces de `.claude/skills` por copias (git en Windows los rompe).
+- `--scope project`: sin ello las skills van a `~/.agents/skills`. Quedan en `.agents/skills`; en Linux se enlazan desde `.claude/skills` y en Windows se copian. Si git en Windows rompe un enlace, `sync` lo cambia por una copia.
 - Windows: `openspec` y `opencode` se ejecutan con `cross-spawn` (son `.cmd`), las plantillas se leen normalizando CRLF y la CI prueba en Linux y Windows.
 - El modelo `high` se fija como modelo por defecto del proyecto (`.claude/settings.json`, `opencode.json`).
 - `background: false`: por defecto el subagente corre en segundo plano y se podría lanzar verify antes de acabar apply.

@@ -92,7 +92,7 @@ node ~/soft/sdd-template/bin/sdd.mjs sync .
 | Stack y reglas de los documentos | `openspec/config.yaml` (no necesita `sync`) |
 
 - Si en Windows Claude Code usa PowerShell, repetid cada regla de `claudeAllow` como `PowerShell(...)`.
-- Las skills de `.claude/skills` son copias, no enlaces, para que el repositorio funcione en Linux y Windows. En un proyecto iniciado antes, ejecutad `sync` y haced commit.
+- En Linux las skills de `.claude/skills` son enlaces a `.agents/skills`. Si en Windows git los deja como ficheros de texto, ejecutad `sync`, que los cambia por copias. Para conservar los enlaces, activad el modo de desarrollador y `git config --global core.symlinks true` antes de clonar.
 - No editéis los comandos `os-*` ni las skills `openspec-*`: se regeneran con cada `sync`.
 - Quitar una regla de `claudeAllow` no la borra de `.claude/settings.json`.
 - El `sdd.config.yaml` de la plantilla solo da los valores iniciales de los proyectos nuevos.

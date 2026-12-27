@@ -253,19 +253,16 @@ function addProjectContext(project, cfg, firstTime) {
   write(file, doc.toString({ lineWidth: 0 }));
 }
 
-// OpenSpec enlaza .claude/skills con .agents/skills. Git en Windows convierte esos
-// enlaces en ficheros de texto, así que se dejan copias, válidas en cualquier equipo.
-function portableSkills(project) {
+// Git en Windows puede dejar los enlaces de .claude/skills como ficheros de texto con
+// la ruta dentro. Solo esos se cambian por una copia; los enlaces que funcionan no se tocan.
+function repairSkillLinks(project) {
   const dir = path.join(project, '.claude/skills');
   if (!fs.existsSync(dir)) return;
   for (const name of fs.readdirSync(dir)) {
-    if (!name.startsWith('openspec')) continue;
     const skill = path.join(dir, name);
     const source = path.join(project, '.agents/skills', name);
-    const stat = fs.lstatSync(skill);
-    // Un enlace que git ha dejado como fichero de texto con la ruta dentro
-    const broken = stat.isFile() && /^\.\.\/\.\.\/\.agents\/skills\//.test(read(skill));
-    if ((!stat.isSymbolicLink() && !broken) || !fs.existsSync(source)) continue;
+    if (!name.startsWith('openspec') || !fs.lstatSync(skill).isFile() || !fs.existsSync(source)) continue;
+    if (!read(skill).startsWith('../../.agents/skills/')) continue;
     fs.unlinkSync(skill);
     fs.cpSync(source, skill, { recursive: true });
   }
@@ -317,7 +314,7 @@ function install(command, project, { tools, stack }) {
   withOpenSpec(cfg, (run) => {
     fs.mkdirSync(project, { recursive: true });
     if (command === 'init') gitInit(project);
-    portableSkills(project); // repara enlaces rotos antes de que OpenSpec los lea
+    repairSkillLinks(project); // antes de que OpenSpec los lea
     const args = command === 'init'
       ? ['init', '--tools', cfg.tools.join(','), '--profile', 'custom', '--scope', 'project', '--no-animation',
          ...(cfg.openspec?.language ? ['--language', cfg.openspec.language] : []), project]
@@ -330,7 +327,6 @@ function install(command, project, { tools, stack }) {
     }
   });
 
-  portableSkills(project);
   if (!fs.existsSync(local)) {
     const text = read(path.join(ROOT, CONFIG));
     write(local, tools ? text.replace(/^tools:.*$/m, `tools: [${tools.join(', ')}]`) : text);
