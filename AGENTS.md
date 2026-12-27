@@ -10,7 +10,7 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 ## Decisiones tomadas
 - **OpenSpec** como herramienta SDD (ligera, válida para código existente). Spec Kit, Superpowers y BMAD quedaron descartados de inicio.
 - Comandos propios `os-*` que **llaman** a las skills `openspec-*`. No copiar ni editar las skills generadas: se pierden al actualizar.
-- Modelo alto = Opus, medio = Sonnet.
+- Modelo alto = Opus, medio = Sonnet, bajo = Haiku (disponible, sin uso por defecto).
 - Contexto: explore y propose comparten sesión (son conversación). apply y verify van limpios en un subagente. archive va en la sesión actual porque pide confirmaciones.
 - Limpiar contexto en lugar de compactar: el plan y el avance están en ficheros.
 - Dos pausas humanas obligatorias: revisar la propuesta y leer el informe de verify.
@@ -42,6 +42,10 @@ Claude Code 2.1.358 y OpenSpec 2.4.2 con **modelos reales**, un cambio pequeño 
 - apply (Sonnet) y verify (Opus) corrieron en subagentes que cargaron su skill y no recibieron el historial.
 - archive sincronizó las specs; el `mv` final requiere aprobación, que `-p` no puede dar.
 - No probar bajo `~/.claude/`: Claude Code protege la escritura en esa ruta.
+
+Haiku 5.5 y Sonnet 5.6 en archive, 5 ejecuciones cada uno con `claude -p` en sesión nueva, sobre un cambio que añade, modifica, renombra y elimina requisitos:
+- Los dos dejaron en 3 de 3 los mismos requisitos que la orden `openspec archive`, y pararon en 2 de 2 al quedar una tarea sin terminar.
+- Coste medio al archivar: 0,013 $ con Haiku y 0,23 $ con Sonnet. Sonnet avisó además de que no había código que respaldara las tareas.
 
 OpenCode 2.6.7 con un servidor de modelos **simulado**: carga los cinco comandos; propose corre en la sesión; apply y verify en sesión hija con su modelo. `opencode run "/os-..."` no expande el comando.
 

@@ -16,6 +16,9 @@ models:
   medium:
     claude: sonnet
     opencode: claude-agent/sonnet
+  low:                 # sin uso por defecto; para tareas mecánicas
+    claude: haiku
+    opencode: claude-agent/haiku
 
 # Modelo por defecto de la sesión en el proyecto ("" = no tocarlo)
 session: high
