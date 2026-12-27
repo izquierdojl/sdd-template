@@ -102,3 +102,29 @@ test('ayuda y errores', (t) => {
   assert.throws(() => run('sync', dir), /no está inicializado/);
   assert.ok(!fs.existsSync(dir)); // un error de uso no deja la carpeta creada
 });
+
+test('setup instala /os-init global sin tocar uno ajeno', (t) => {
+  const dir = tmpDir(t);
+  const claude = path.join(dir, 'claude/commands/os-init.md');
+  const opencode = path.join(dir, 'xdg/opencode/commands/os-init.md');
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: path.join(dir, 'claude'), XDG_CONFIG_HOME: path.join(dir, 'xdg') };
+  const setup = () => spawnSync('node', [cli, 'setup'], { encoding: 'utf8', env });
+  assert.equal(setup().status, 0);
+  assert.equal(setup().stderr, ''); // repetirlo actualiza el fichero propio
+  const text = fs.readFileSync(claude, 'utf8');
+  assert.match(text, /model: haiku/);
+  assert.ok(text.includes(`node "${cli}" init . $ARGUMENTS`));
+  assert.doesNotMatch(text, /\{\{sdd\}\}|context: fork/);
+  assert.match(fs.readFileSync(opencode, 'utf8'), /model: claude-agent\/haiku/);
+  fs.writeFileSync(claude, 'mío');
+  assert.match(setup().stderr, /no se sobrescribe/);
+  assert.equal(fs.readFileSync(claude, 'utf8'), 'mío');
+});
+
+test('no inicia en la carpeta personal', (t) => {
+  const dir = tmpDir(t);
+  const { status, stderr } = spawnSync('node', [cli, 'init', dir], { encoding: 'utf8', env: { ...process.env, HOME: dir } });
+  assert.equal(status, 1);
+  assert.match(stderr, /carpeta personal/);
+  assert.deepEqual(fs.readdirSync(dir), []);
+});

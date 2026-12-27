@@ -20,7 +20,8 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 - `sdd.config.yaml`: modelos, niveles, contexto por fase, versión de OpenSpec.
 - `templates/os-<fase>.md`: texto común de cada comando.
 - `templates/base/`: ficheros para carpetas nuevas. `templates/node/`: esqueleto de `--stack node`. `gitignore` y `github` van sin punto; el instalador se lo añade.
-- `bin/sdd.mjs`: `init` y `sync`.
+- `templates/global/os-init.md`: comando global `/os-init`, que ejecuta `sdd init .`.
+- `bin/sdd.mjs`: `init`, `sync` y `setup`.
 - `test/sdd.test.mjs`: prueba de instalación (`npm test`, requiere `openspec` en el PATH).
 
 ## Cómo funciona el instalador
@@ -31,6 +32,7 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 - `--scope project`: sin ello las skills van a `~/.agents/skills`. Quedan en `.agents/skills`, enlazadas desde `.claude/skills`.
 - El modelo `high` se fija como modelo por defecto del proyecto (`.claude/settings.json`, `opencode.json`).
 - `background: false`: por defecto el subagente corre en segundo plano y se podría lanzar verify antes de acabar apply.
+- `/os-init` debe existir antes que el proyecto: `sdd setup` lo genera en `~/.claude/commands` y `~/.config/opencode/commands`, con la ruta de la plantilla dentro. Claude Code no vigila `.claude/commands/`: tras iniciar hay que reabrirlo.
 - Permisos: `allowed-tools` cubre el turno del comando; `.claude/settings.json` cubre el resto de la conversación, una vez aceptada la confianza en la carpeta.
 - Con `language`, OpenSpec crea su propio `context`: en la primera instalación se amplía con `projectContext`.
 - OpenCode usa otro modelo sin avisar si el configurado no existe: el instalador lo comprueba con `opencode models`.

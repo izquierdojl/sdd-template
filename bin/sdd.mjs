@@ -96,8 +96,8 @@ function withOpenSpec(cfg, fn) {
   }
 }
 
-function render(tool, name, phase, cfg) {
-  const source = read(path.join(ROOT, 'templates', `os-${name}.md`));
+function render(tool, template, phase, cfg, allow = claudeAllow(cfg)) {
+  const source = read(path.join(ROOT, 'templates', template));
   const [, front, body] = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const meta = YAML.parse(front);
   const model = cfg.models[phase.model][tool];
@@ -109,7 +109,7 @@ function render(tool, name, phase, cfg) {
         model,
         // background: false = esperar al subagente, para no lanzar verify antes de que acabe apply
         ...(clean && { context: 'fork', background: false }),
-        'allowed-tools': claudeAllow(cfg),
+        'allowed-tools': allow,
         'disable-model-invocation': true,
       }
     : { description: meta.description, model, subagent: clean };
@@ -127,7 +127,7 @@ function generate(project, cfg) {
           warn(`${path.relative(project, file)} existe y no es de la plantilla; no se sobrescribe`);
           continue;
         }
-        write(file, render(tool, name, phase, cfg));
+        write(file, render(tool, `os-${name}.md`, phase, cfg));
       }
     }
     // Borra comandos generados antes que ya no estén en la configuración
@@ -137,6 +137,28 @@ function generate(project, cfg) {
       const file = path.join(full, entry);
       if (/^os-.*\.md$/.test(entry) && !wanted.has(file) && read(file).includes(MARK)) fs.rmSync(file);
     }
+  }
+}
+
+// /os-init tiene que existir antes que el proyecto: se instala en los comandos
+// globales del usuario, con la ruta de esta copia de la plantilla.
+function setup() {
+  const cfg = loadConfig(ROOT);
+  const sdd = `node "${path.join(ROOT, 'bin/sdd.mjs')}"`;
+  const dirs = {
+    claude: path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'commands'),
+    opencode: path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'opencode/commands'),
+  };
+  for (const tool of cfg.tools) {
+    const file = path.join(dirs[tool], 'os-init.md');
+    if (fs.existsSync(file) && !read(file).includes('generado por sdd-template')) {
+      warn(`${file} existe y no es de la plantilla; no se sobrescribe`);
+      continue;
+    }
+    const phase = { model: 'low', context: 'current' };
+    const text = render(tool, 'global/os-init.md', phase, cfg, [`Bash(${sdd} init *)`]);
+    write(file, text.replaceAll('{{sdd}}', sdd).replace('"sdd sync"', '"sdd setup"'));
+    console.log(`Instalado /os-init para ${tool}: ${file}`);
   }
 }
 
@@ -218,6 +240,7 @@ function gitInit(project) {
   } catch {
     try {
       execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: project, stdio: 'pipe' });
+      console.log('Repositorio git creado (rama main)');
     } catch {
       warn('no se ha podido ejecutar "git init"');
     }
@@ -226,6 +249,7 @@ function gitInit(project) {
 
 function install(command, project, { tools, stack }) {
   if (project === ROOT) fail('indicad la carpeta del proyecto, no la de la plantilla');
+  if (project === os.homedir()) fail('no se puede iniciar en la carpeta personal: abrid la del proyecto');
   const exists = fs.existsSync(project);
   if (exists && !fs.statSync(project).isDirectory()) fail(`${project} no es una carpeta`);
   const local = path.join(project, CONFIG);
@@ -233,7 +257,8 @@ function install(command, project, { tools, stack }) {
   if (command === 'sync' && !initialized) fail('el proyecto no está inicializado: usad "sdd init"');
   if (tools && fs.existsSync(local)) fail(`el proyecto ya tiene ${CONFIG}: cambiad "tools" ahí y usad "sdd sync"`);
   const cfg = loadConfig(project, tools);
-  const isNew = !exists || fs.readdirSync(project).every((f) => f === '.git');
+  // El agente puede haber creado .claude u .opencode antes de ejecutar /os-init
+  const isNew = !exists || fs.readdirSync(project).every((f) => ['.git', '.claude', '.opencode'].includes(f));
   if (stack && !isNew) fail('--stack solo se puede usar en una carpeta nueva o vacía');
 
   withOpenSpec(cfg, (run) => {
@@ -273,6 +298,7 @@ function install(command, project, { tools, stack }) {
 
 const USAGE = `Uso: sdd init [proyecto] [opciones]   crea la carpeta si no existe e instala OpenSpec y los comandos
      sdd sync [proyecto]              regenera tras cambiar ${CONFIG} o actualizar OpenSpec
+     sdd setup                        instala el comando global /os-init (una vez por equipo)
 
 Opciones de init:
   --tools claude,opencode   agentes del proyecto (por defecto, los de ${CONFIG})
@@ -289,6 +315,7 @@ try {
 }
 const { values, positionals: [command, dir = '.', ...rest] } = args;
 if (values.help || !command) console.log(USAGE);
+else if (command === 'setup' && process.argv.length === 3) setup();
 else if (!['init', 'sync'].includes(command) || rest.length) fail(`orden no válida\n\n${USAGE}`);
 else if (command === 'sync' && (values.tools || values.stack)) fail('--tools y --stack son solo para init');
 else if (values.stack && values.stack !== 'node') fail(`stack no soportado "${values.stack}" (node)`);

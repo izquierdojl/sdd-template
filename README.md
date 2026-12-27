@@ -12,11 +12,18 @@ Instala OpenSpec y los comandos `os-*` en un proyecto, para Claude Code y OpenCo
 cd ~/soft/sdd-template
 npm install
 npm link        # deja disponible el comando "sdd"
+sdd setup       # instala el comando global /os-init
 opencode models # comprobad los identificadores de sdd.config.yaml
 ```
-Sin `npm link`: `node ~/soft/sdd-template/bin/sdd.mjs init <proyecto>`.
+Sin `npm link`: `node ~/soft/sdd-template/bin/sdd.mjs setup` (o `init <proyecto>`). Si movéis la carpeta de la plantilla, repetid `setup`.
 
-## Proyecto nuevo
+## Iniciar desde el agente
+```bash
+mkdir mi-app && cd mi-app && claude
+```
+Ejecutad `/os-init` (admite las opciones `--tools` y `--stack` de abajo). Al terminar, cerrad y volved a abrir el agente para cargar los comandos, el modelo y los permisos. Sirve también en proyectos existentes. Hace lo mismo que `sdd init .`, que a su vez usa `openspec init`.
+
+## Proyecto nuevo desde la terminal
 ```bash
 sdd init ~/soft/mi-app --tools claude --stack node
 cd ~/soft/mi-app && npm install && npm test
