@@ -19,28 +19,37 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 ## Estructura
 - `sdd.config.yaml`: modelos, niveles, contexto por fase, versión de OpenSpec.
 - `templates/os-<fase>.md`: texto común de cada comando.
+- `templates/base/`: ficheros para carpetas nuevas. `templates/node/`: esqueleto de `--stack node`. `gitignore` y `github` van sin punto; el instalador se lo añade.
 - `bin/sdd.mjs`: `init` y `sync`.
 - `test/sdd.test.mjs`: prueba de instalación (`npm test`, requiere `openspec` en el PATH).
 
 ## Cómo funciona el instalador
 - Los agentes no leen modelos de un fichero externo: se **generan** los comandos con el modelo dentro.
-- Claude Code: `.claude/commands/os-*.md` (`model`, `context: fork`). Se usan comandos y no skills para que OpenCode no los duplique.
+- Claude Code: `.claude/commands/os-*.md` (`model`, `context: fork`, `background: false`, `allowed-tools`). Se usan comandos y no skills para que OpenCode no los duplique.
 - OpenCode: `.opencode/commands/os-*.md` (`model`, `subagent`).
 - OpenSpec guarda el perfil como ajuste global: el instalador usa un `XDG_CONFIG_HOME` temporal.
 - `--scope project`: sin ello las skills van a `~/.agents/skills`. Quedan en `.agents/skills`, enlazadas desde `.claude/skills`.
 - El modelo `high` se fija como modelo por defecto del proyecto (`.claude/settings.json`, `opencode.json`).
+- `background: false`: por defecto el subagente corre en segundo plano y se podría lanzar verify antes de acabar apply.
+- Permisos: `allowed-tools` cubre el turno del comando; `.claude/settings.json` cubre el resto de la conversación, una vez aceptada la confianza en la carpeta.
+- Con `language`, OpenSpec crea su propio `context`: en la primera instalación se amplía con `projectContext`.
+- OpenCode usa otro modelo sin avisar si el configurado no existe: el instalador lo comprueba con `opencode models`.
 - Solo sobrescribe o borra ficheros con la marca "generado por sdd-template".
 
 ## Estado de las pruebas (27-12-2026)
-Con OpenSpec 2.4.2, Claude Code 2.1.358, OpenCode 2.6.7 y un **servidor de modelos simulado**:
-- Claude Code: propose, apply y verify usan el modelo configurado; verify no recibe el historial de la sesión; propose sí.
-- OpenCode: carga los cinco comandos; propose corre en la sesión; apply y verify en sesión hija con su modelo.
+Claude Code 2.1.358 y OpenSpec 2.4.2 con **modelos reales**, un cambio pequeño en un proyecto nuevo (`--stack node`), todo en una sesión con `claude -p`:
+- propose usó Opus y archive cambió a Sonnet en la misma sesión (archive también cambió con el modo auto).
+- apply (Sonnet) y verify (Opus) corrieron en subagentes que cargaron su skill y no recibieron el historial.
+- archive sincronizó las specs; el `mv` final requiere aprobación, que `-p` no puede dar.
+- No probar bajo `~/.claude/`: Claude Code protege la escritura en esa ruta.
+
+OpenCode 2.6.7 con un servidor de modelos **simulado**: carga los cinco comandos; propose corre en la sesión; apply y verify en sesión hija con su modelo. `opencode run "/os-..."` no expande el comando.
 
 ## Pendiente
-- [ ] Probar un cambio real completo con modelos reales (que los subagentes cargan y siguen las skills, y qué permisos piden).
-- [ ] Confirmar los identificadores de OpenCode con `opencode models`.
-- [ ] Probar en un proyecto existente.
-- [ ] Añadir CI de ejemplo: typecheck, lint, tests y `openspec validate --all --strict`.
+- [ ] Probar el ciclo en una sesión interactiva de Claude Code, con sus confirmaciones.
+- [ ] Probar un cambio completo en OpenCode con modelos reales.
+- [ ] Probar en un proyecto existente real.
+- [ ] Elegir herramienta de migraciones y linter para `--stack node`.
 - [ ] Valorar un comando que encadene apply y verify.
 
 ## Reglas al modificar

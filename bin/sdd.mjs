@@ -5,12 +5,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import YAML from 'yaml';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = 'sdd.config.yaml';
 const MARK = '<!-- generado por sdd-template: no editar, usar "sdd sync" -->';
 const WORKFLOWS = ['explore', 'propose', 'apply', 'verify', 'archive', 'sync'];
+const SKILLS = ['apply-change', 'archive-change', 'explore', 'propose', 'sync-specs', 'verify-change'];
 const COMMAND_DIR = { claude: '.claude/commands', opencode: '.opencode/commands' };
 
 const warn = (msg) => console.warn(`AVISO: ${msg}`);
@@ -21,10 +23,11 @@ function write(file, text) {
   fs.writeFileSync(file, text);
 }
 
-function loadConfig(project) {
+function loadConfig(project, tools) {
   const local = path.join(project, CONFIG);
   const file = fs.existsSync(local) ? local : path.join(ROOT, CONFIG);
   const cfg = YAML.parse(read(file));
+  if (tools) cfg.tools = tools;
   if (!Array.isArray(cfg?.tools) || !cfg.tools.length) fail(`${file}: falta "tools"`);
   for (const tool of cfg.tools) {
     if (!COMMAND_DIR[tool]) fail(`${file}: agente no soportado "${tool}" (claude, opencode)`);
@@ -40,7 +43,32 @@ function loadConfig(project) {
       if (!cfg.models?.[tier]?.[tool]) fail(`falta models.${tier}.${tool}`);
     }
   }
+  if (!Array.isArray(cfg.claudeAllow ?? [])) fail(`${file}: "claudeAllow" debe ser una lista`);
   return cfg;
+}
+
+// Sin estos permisos Claude Code pregunta (o deniega, con -p) al cargar la skill de cada fase
+const claudeAllow = (cfg) => [
+  ...SKILLS.map((s) => `Skill(openspec-${s})`), 'Bash(openspec *)', ...(cfg.claudeAllow ?? []),
+];
+
+// OpenCode usa otro modelo sin avisar cuando el configurado no existe
+function checkOpenCodeModels(cfg) {
+  if (!cfg.tools.includes('opencode')) return;
+  let available;
+  try {
+    available = execFileSync('opencode', ['models'], { encoding: 'utf8', stdio: 'pipe', timeout: 20000 }).split(/\s+/);
+  } catch {
+    warn('no se han podido comprobar los modelos de OpenCode (opencode models)');
+    return;
+  }
+  const tiers = new Set([...Object.values(cfg.phases).map((p) => p.model), ...(cfg.session ? [cfg.session] : [])]);
+  for (const tier of tiers) {
+    const model = cfg.models[tier].opencode.split('#')[0];
+    if (!available.includes(model)) {
+      warn(`OpenCode no tiene el modelo "${model}" (models.${tier}.opencode) y usaría otro sin avisar`);
+    }
+  }
 }
 
 // OpenSpec guarda el perfil como ajuste global del usuario. Se usa una carpeta
@@ -79,7 +107,9 @@ function render(tool, name, phase, cfg) {
         description: meta.description,
         'argument-hint': meta['argument-hint'],
         model,
-        ...(clean && { context: 'fork' }),
+        // background: false = esperar al subagente, para no lanzar verify antes de que acabe apply
+        ...(clean && { context: 'fork', background: false }),
+        'allowed-tools': claudeAllow(cfg),
         'disable-model-invocation': true,
       }
     : { description: meta.description, model, subagent: clean };
@@ -136,41 +166,133 @@ function setSessionModel(project, cfg) {
   }
 }
 
-function addProjectContext(project, cfg) {
-  const file = path.join(project, 'openspec/config.yaml');
-  if (!cfg.projectContext || !fs.existsSync(file)) return;
-  const text = read(file);
-  if (YAML.parse(text)?.context) return;
-  const block = YAML.stringify({ context: cfg.projectContext }, { lineWidth: 0 });
-  write(file, `${text.trimEnd()}\n\n${block}`);
+function setClaudePermissions(project, cfg) {
+  if (!cfg.tools.includes('claude')) return;
+  const file = path.join(project, '.claude/settings.json');
+  let json = {};
+  if (fs.existsSync(file)) {
+    try {
+      json = JSON.parse(read(file));
+    } catch {
+      warn('.claude/settings.json no es JSON válido; no se añaden los permisos');
+      return;
+    }
+  }
+  const current = json.permissions?.allow ?? [];
+  const missing = claudeAllow(cfg).filter((rule) => !current.includes(rule));
+  if (!missing.length) return;
+  json.permissions = { ...json.permissions, allow: [...current, ...missing] };
+  write(file, `${JSON.stringify(json, null, 2)}\n`);
 }
 
-function install(command, project) {
-  if (!fs.existsSync(project) || !fs.statSync(project).isDirectory()) fail(`no existe la carpeta ${project}`);
+function addProjectContext(project, cfg, firstTime) {
+  const file = path.join(project, 'openspec/config.yaml');
+  if (!cfg.projectContext || !fs.existsSync(file)) return;
+  const doc = YAML.parseDocument(read(file));
+  // Con "language", OpenSpec ya crea un "context": en la primera instalación se amplía
+  const current = doc.get('context');
+  if (current && !firstTime) return;
+  doc.set('context', current ? `${current.trimEnd()}\n${cfg.projectContext}` : cfg.projectContext);
+  write(file, doc.toString({ lineWidth: 0 }));
+}
+
+// Copia una carpeta de templates/ sin sobrescribir nada. "gitignore" y "github"
+// van sin punto para que no actúen sobre este repositorio.
+function copyMissing(name, project) {
+  const from = path.join(ROOT, 'templates', name);
+  for (const entry of fs.readdirSync(from, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const source = path.join(entry.parentPath, entry.name);
+    const target = path.join(project, path.relative(from, source).replace(/^git(ignore$|hub\/)/, '.git$1'));
+    if (fs.existsSync(target)) continue;
+    write(target, read(source).replaceAll('{{name}}', packageName(project)));
+  }
+}
+
+const packageName = (project) =>
+  path.basename(project).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+/, '') || 'proyecto';
+
+function gitInit(project) {
+  try {
+    execFileSync('git', ['rev-parse', '--git-dir'], { cwd: project, stdio: 'pipe' });
+  } catch {
+    try {
+      execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: project, stdio: 'pipe' });
+    } catch {
+      warn('no se ha podido ejecutar "git init"');
+    }
+  }
+}
+
+function install(command, project, { tools, stack }) {
   if (project === ROOT) fail('indicad la carpeta del proyecto, no la de la plantilla');
-  const cfg = loadConfig(project);
+  const exists = fs.existsSync(project);
+  if (exists && !fs.statSync(project).isDirectory()) fail(`${project} no es una carpeta`);
+  const local = path.join(project, CONFIG);
   const initialized = fs.existsSync(path.join(project, 'openspec/config.yaml'));
   if (command === 'sync' && !initialized) fail('el proyecto no está inicializado: usad "sdd init"');
+  if (tools && fs.existsSync(local)) fail(`el proyecto ya tiene ${CONFIG}: cambiad "tools" ahí y usad "sdd sync"`);
+  const cfg = loadConfig(project, tools);
+  const isNew = !exists || fs.readdirSync(project).every((f) => f === '.git');
+  if (stack && !isNew) fail('--stack solo se puede usar en una carpeta nueva o vacía');
 
   withOpenSpec(cfg, (run) => {
+    fs.mkdirSync(project, { recursive: true });
+    if (command === 'init') gitInit(project);
     const args = command === 'init'
       ? ['init', '--tools', cfg.tools.join(','), '--profile', 'custom', '--scope', 'project', '--no-animation',
          ...(cfg.openspec?.language ? ['--language', cfg.openspec.language] : []), project]
       : ['update', project];
-    run(args, { stdio: 'inherit' });
+    // Su salida recomienda comandos distintos a los os-*: solo se muestra si falla
+    try {
+      run(args, { stdio: 'pipe' });
+    } catch (error) {
+      fail(`openspec ${args[0]} ha fallado:\n${error.stdout ?? ''}${error.stderr ?? error.message}`);
+    }
   });
 
-  const local = path.join(project, CONFIG);
-  if (!fs.existsSync(local)) fs.copyFileSync(path.join(ROOT, CONFIG), local);
+  if (!fs.existsSync(local)) {
+    const text = read(path.join(ROOT, CONFIG));
+    write(local, tools ? text.replace(/^tools:.*$/m, `tools: [${tools.join(', ')}]`) : text);
+  }
+  if (stack) copyMissing(stack, project);
+  if (isNew) copyMissing('base', project);
   generate(project, cfg);
   setSessionModel(project, cfg);
-  addProjectContext(project, cfg);
-  console.log(`\nListo. Comandos: ${Object.keys(cfg.phases).map((p) => `/os-${p}`).join(' ')}`);
+  setClaudePermissions(project, cfg);
+  addProjectContext(project, cfg, !initialized);
+  checkOpenCodeModels(cfg);
+
+  console.log(`\nListo: ${project}`);
+  for (const [name, phase] of Object.entries(cfg.phases)) {
+    const models = cfg.tools.map((tool) => cfg.models[phase.model][tool]).join(' | ');
+    console.log(`  /os-${name.padEnd(8)} ${models}  (${phase.context === 'clean' ? 'contexto limpio' : 'sesión actual'})`);
+  }
+  if (stack) console.log('\nSiguiente paso: npm install && npm test');
 }
 
-const [command, dir = '.'] = process.argv.slice(2);
-if (command === 'init' || command === 'sync') install(command, path.resolve(dir));
+const USAGE = `Uso: sdd init [proyecto] [opciones]   crea la carpeta si no existe e instala OpenSpec y los comandos
+     sdd sync [proyecto]              regenera tras cambiar ${CONFIG} o actualizar OpenSpec
+
+Opciones de init:
+  --tools claude,opencode   agentes del proyecto (por defecto, los de ${CONFIG})
+  --stack node              añade un esqueleto Node.js + TypeScript + MariaDB (solo carpeta nueva)`;
+
+let args;
+try {
+  args = parseArgs({
+    allowPositionals: true,
+    options: { help: { type: 'boolean', short: 'h' }, tools: { type: 'string' }, stack: { type: 'string' } },
+  });
+} catch (error) {
+  fail(`${error.message}\n\n${USAGE}`);
+}
+const { values, positionals: [command, dir = '.', ...rest] } = args;
+if (values.help || !command) console.log(USAGE);
+else if (!['init', 'sync'].includes(command) || rest.length) fail(`orden no válida\n\n${USAGE}`);
+else if (command === 'sync' && (values.tools || values.stack)) fail('--tools y --stack son solo para init');
+else if (values.stack && values.stack !== 'node') fail(`stack no soportado "${values.stack}" (node)`);
 else {
-  console.log('Uso: sdd init [proyecto]   instala OpenSpec y los comandos\n     sdd sync [proyecto]   regenera tras cambiar sdd.config.yaml o actualizar OpenSpec');
-  process.exit(command ? 1 : 0);
+  const tools = values.tools?.split(',').map((t) => t.trim()).filter(Boolean);
+  install(command, path.resolve(dir), { tools, stack: values.stack });
 }

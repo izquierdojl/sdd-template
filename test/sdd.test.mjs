@@ -1,7 +1,7 @@
 // Requiere "openspec" en el PATH.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,20 +9,28 @@ import path from 'node:path';
 const cli = path.resolve(import.meta.dirname, '../bin/sdd.mjs');
 const run = (...args) => execFileSync('node', [cli, ...args], { encoding: 'utf8', stdio: 'pipe' });
 
-test('init y sync', () => {
+const tmpDir = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdd-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+test('init y sync', (t) => {
+  const dir = tmpDir(t);
   const file = (p) => path.join(dir, p);
   const text = (p) => fs.readFileSync(file(p), 'utf8');
   fs.writeFileSync(file('opencode.json'), '{"autoupdate": false}');
 
   run('init', dir);
-  assert.match(text('.claude/commands/os-apply.md'), /model: sonnet\ncontext: fork/);
+  assert.match(text('.claude/commands/os-apply.md'), /model: sonnet\ncontext: fork\nbackground: false/);
   assert.doesNotMatch(text('.claude/commands/os-propose.md'), /context:/);
   assert.match(text('.opencode/commands/os-verify.md'), /subagent: true/);
   assert.equal(JSON.parse(text('opencode.json')).autoupdate, false);
   assert.equal(JSON.parse(text('.claude/settings.json')).model, 'opus');
   assert.ok(fs.existsSync(file('.claude/skills/openspec-verify-change/SKILL.md')));
-  assert.match(text('openspec/config.yaml'), /MariaDB/);
+  assert.match(text('openspec/config.yaml'), /Language: Spanish[\s\S]*MariaDB/);
+  assert.match(text('.claude/commands/os-apply.md'), /allowed-tools:[\s\S]*Skill\(openspec-apply-change\)/);
+  assert.ok(!fs.existsSync(file('AGENTS.md'))); // proyecto existente: no se añade la base
 
   // Cambiar el modelo y quitar una fase; no tocar ficheros propios del usuario
   fs.writeFileSync(file('.opencode/commands/os-explore.md'), 'mío\n');
@@ -38,5 +46,59 @@ test('init y sync', () => {
   assert.equal(text('openspec/config.yaml').match(/^context:/gm).length, 1);
 
   run('init', dir); // repetir init no rompe nada
-  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('proyecto nuevo solo con Claude Code y esqueleto', (t) => {
+  const dir = path.join(tmpDir(t), 'sub', 'Mi App');
+  const text = (p) => fs.readFileSync(path.join(dir, p), 'utf8');
+  run('init', dir, '--tools', 'claude', '--stack', 'node');
+  for (const p of ['.git', '.gitignore', 'AGENTS.md', 'CLAUDE.md', 'tsconfig.json', '.env.example', '.github/workflows/ci.yml']) {
+    assert.ok(fs.existsSync(path.join(dir, p)), p);
+  }
+  assert.equal(JSON.parse(text('package.json')).name, 'mi-app');
+  assert.match(text('.git/HEAD'), /refs\/heads\/main/); // la CI del esqueleto escucha main
+  assert.match(text('sdd.config.yaml'), /^tools: \[claude\]$/m);
+  assert.ok(!fs.existsSync(path.join(dir, '.opencode')));
+  assert.ok(!fs.existsSync(path.join(dir, 'opencode.json')));
+  run('sync', dir);
+  assert.ok(!fs.existsSync(path.join(dir, '.opencode')));
+  assert.throws(() => run('init', dir, '--stack', 'node'), /nueva o vacía/);
+});
+
+test('conserva los permisos existentes sin duplicar', (t) => {
+  const dir = tmpDir(t);
+  const settings = path.join(dir, '.claude/settings.json');
+  fs.mkdirSync(path.dirname(settings));
+  fs.writeFileSync(settings, '{"permissions":{"allow":["Bash(ls *)"],"deny":["Read(.env)"]}}');
+  run('init', dir, '--tools', 'claude');
+  const first = fs.readFileSync(settings, 'utf8');
+  run('sync', dir);
+  assert.equal(fs.readFileSync(settings, 'utf8'), first);
+  const { permissions } = JSON.parse(first);
+  assert.equal(permissions.allow[0], 'Bash(ls *)');
+  assert.ok(permissions.allow.includes('Bash(openspec *)'));
+  assert.deepEqual(permissions.deny, ['Read(.env)']);
+});
+
+test('avisa si OpenCode no tiene un modelo', (t) => {
+  const dir = tmpDir(t);
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'opencode'), '#!/bin/sh\necho claude-agent/opus\n', { mode: 0o755 });
+  const { status, stderr } = spawnSync('node', [cli, 'init', path.join(dir, 'p')], {
+    encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(status, 0);
+  assert.match(stderr, /no tiene el modelo "claude-agent\/sonnet"/);
+  assert.doesNotMatch(stderr, /no tiene el modelo "claude-agent\/opus"/);
+});
+
+test('ayuda y errores', (t) => {
+  const dir = path.join(tmpDir(t), 'nuevo');
+  assert.match(run('--help'), /Uso: sdd init/);
+  assert.throws(() => run('otra'), /orden no válida/);
+  assert.throws(() => run('init', dir, '--nada'), /Uso:/);
+  assert.throws(() => run('init', dir, '--tools', 'cursor'), /no soportado/);
+  assert.throws(() => run('sync', dir), /no está inicializado/);
+  assert.ok(!fs.existsSync(dir)); // un error de uso no deja la carpeta creada
 });

@@ -2,7 +2,7 @@
 
 openspec:
   version: "2.4.2"   # versión probada con esta plantilla
-  language: ""       # idioma de los documentos, p. ej. "Spanish" (vacío = sin fijar)
+  language: Spanish  # idioma de los documentos ("" = sin fijar)
   telemetry: false
 
 # Agentes para los que se generan los comandos
@@ -12,10 +12,10 @@ tools: [claude, opencode]
 models:
   high:
     claude: opus
-    opencode: anthropic/claude-opus-5-6
+    opencode: claude-agent/opus
   medium:
     claude: sonnet
-    opencode: anthropic/claude-sonnet-5-6
+    opencode: claude-agent/sonnet
 
 # Modelo por defecto de la sesión en el proyecto ("" = no tocarlo)
 session: high
@@ -27,6 +27,10 @@ phases:
   apply:   { model: medium, context: clean }
   verify:  { model: high,   context: clean }
   archive: { model: medium, context: current }
+
+# Permisos extra de Claude Code, además de las skills openspec-* y la orden openspec.
+# Ejemplo para no confirmar los tests: ["Bash(npm test *)", "Bash(npm run typecheck *)"]
+claudeAllow: []
 
 # Se añade a openspec/config.yaml solo si el proyecto aún no define "context"
 projectContext: |
