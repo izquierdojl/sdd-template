@@ -1,66 +1,113 @@
 # sdd-template
 
-Instala OpenSpec y los comandos `os-*` en un proyecto, para Claude Code y OpenCode, con los modelos definidos en un solo fichero.
+Prepara proyectos para trabajar con especificaciones (SDD): instala OpenSpec y los comandos `/os-*` para Claude Code y OpenCode. Cada fase usa su propio modelo, y las de implementar y verificar trabajan con contexto limpio.
 
-## Requisitos
-- Linux, Node 22.20.0 o superior, git
-- `npm install -g @fission-ai/openspec@2.4.2`
-- Claude Code y/o OpenCode 2.x
+## Preparar el equipo (una vez)
+Requisitos: Linux, git, Node 22.20.0 o superior, y Claude Code u OpenCode 2.6 o superior.
 
-## Preparación (una vez)
 ```bash
+npm install -g @fission-ai/openspec@2.4.2
+git clone https://github.com/izquierdojl/sdd-template.git ~/soft/sdd-template
 cd ~/soft/sdd-template
 npm install
-npm link        # deja disponible el comando "sdd"
-sdd setup       # instala el comando global /os-init
-opencode models # comprobad los identificadores de sdd.config.yaml
+node bin/sdd.mjs setup    # instala el comando global /os-init
 ```
-Sin `npm link`: `node ~/soft/sdd-template/bin/sdd.mjs setup` (o `init <proyecto>`). Si movéis la carpeta de la plantilla, repetid `setup`.
 
-## Iniciar desde el agente
+- Si movéis la carpeta de la plantilla, repetid `setup`: el comando guarda su ruta.
+- Con OpenCode, comprobad con `opencode models` que existen los modelos de `sdd.config.yaml`. Si falta alguno, OpenCode usa otro sin avisar.
+- Opcional: `npm link` permite escribir `sdd` en lugar de `node ~/soft/sdd-template/bin/sdd.mjs`. Requiere que la carpeta `bin` de `npm prefix -g` esté en el PATH.
+
+## Iniciar un proyecto
+Sirve para carpetas nuevas y para proyectos existentes. En uno existente, haced commit antes para poder revisar el diff.
+
 ```bash
-mkdir mi-app && cd mi-app && claude
+mkdir -p ~/soft/mi-app && cd ~/soft/mi-app
+claude
 ```
-Ejecutad `/os-init` (admite las opciones `--tools` y `--stack` de abajo). Al terminar, cerrad y volved a abrir el agente para cargar los comandos, el modelo y los permisos. Sirve también en proyectos existentes. Hace lo mismo que `sdd init .`, que a su vez usa `openspec init`.
 
-## Proyecto nuevo desde la terminal
-```bash
-sdd init ~/soft/mi-app --tools claude --stack node
-cd ~/soft/mi-app && npm install && npm test
-```
-Crea la carpeta, ejecuta `git init` y añade `.gitignore`, `AGENTS.md`, `CLAUDE.md`, OpenSpec y los comandos.
-- `--stack node` añade un esqueleto Node.js + TypeScript + MariaDB con tests y CI. No incluye herramienta de migraciones ni linter.
-- `--tools claude` limita los agentes. Sin la opción se usan los de `sdd.config.yaml`.
+1. Aceptad el diálogo de confianza; sin él no se aplican los permisos del proyecto.
+2. Ejecutad `/os-init --tools claude`. Sin `--tools` se prepara también OpenCode.
+3. **Cerrad Claude y volved a abrirlo en la misma carpeta**, para cargar los comandos, el modelo y los permisos.
+4. Completad el objetivo del proyecto en `AGENTS.md` y revisad `context` en `openspec/config.yaml`. Por defecto indica Node.js, TypeScript y MariaDB: cambiadlo si no es vuestro caso.
+5. Haced commit de todo lo generado.
 
-Abrid `claude` en la carpeta y aceptad el diálogo de confianza: hasta entonces no se aplican los permisos de `.claude/settings.json`.
+Desde la terminal se hace lo mismo con `node ~/soft/sdd-template/bin/sdd.mjs init <carpeta> --tools claude`, que crea la carpeta si no existe.
 
-## Proyecto existente
-```bash
-sdd init /ruta/al/proyecto
-```
-No sobrescribe vuestros ficheros. En `.claude/settings.json` y `opencode.json` fija `model`, y en el primero añade los permisos de OpenSpec.
+| Opción | Efecto |
+|---|---|
+| `--tools claude` | Limita los agentes: `claude`, `opencode` o `claude,opencode` |
+| `--stack node` | Añade un esqueleto Node.js + TypeScript + MariaDB con tests y CI. Solo en carpetas nuevas |
 
-Haced commit de `openspec/`, `.agents/`, `.claude/`, `.opencode/`, `opencode.json` y `sdd.config.yaml`.
+`init` no sobrescribe vuestros ficheros. En `.claude/settings.json` y `opencode.json` fija `model`, y en el primero añade los permisos de OpenSpec. `AGENTS.md`, `CLAUDE.md` y `.gitignore` solo se crean en carpetas nuevas.
 
-## Flujo
+## Trabajar en un cambio
 | Paso | Comando | Modelo | Contexto |
 |---|---|---|---|
-| 1 | `/os-explore idea` | alto | sesión actual |
-| 2 | `/os-propose descripción` | alto | la misma sesión |
-| 3 | Revisar la propuesta (persona) | | |
-| 4 | `/os-apply cambio` | medio | limpio |
-| 5 | `/os-verify cambio` | alto | limpio |
-| 6 | Leer el informe (persona) | | |
-| 7 | `/os-archive cambio` | bajo | sesión actual |
+| 1 | `/os-explore idea o problema` | Opus | sesión actual |
+| 2 | `/os-propose descripción` | Opus | la misma sesión |
+| 3 | **Revisar la propuesta** (persona) | | |
+| 4 | `/os-apply nombre-del-cambio` | Sonnet | limpio |
+| 5 | `/os-verify nombre-del-cambio` | Opus | limpio |
+| 6 | **Leer el informe** (persona) | | |
+| 7 | `/os-archive nombre-del-cambio` | Haiku | sesión actual |
 
-Tras archivar, revisad el diff de `openspec/specs/` antes del commit.
+1. **Explorar.** Explicad la idea y responded a las preguntas. Se puede omitir si el cambio está muy claro.
+2. **Proponer.** Crea `proposal.md`, las specs, `design.md` y `tasks.md` en `openspec/changes/<cambio>/`.
+3. **Revisar la propuesta.** Es el momento más barato para corregir. Comprobad el alcance, los supuestos, los casos de error y qué queda fuera. Pedid los cambios en la misma sesión y haced commit de la propuesta.
+4. **Implementar.** No ve la conversación: solo cuenta lo escrito en los documentos.
+5. **Verificar.** Compara el código con la spec y ejecuta typecheck y tests. No corrige nada.
+6. **Leer el informe.** Si hay hallazgos CRITICAL, corregidlos y repetid `/os-verify`. Si el error está en la spec, corregid primero la spec.
+7. **Archivar.** Fusiona las specs del cambio en `openspec/specs/`. Revisad ese diff antes del commit.
 
-Cada comando cambia solo al modelo de su fase; no hace falta usar `/model`. En las fases limpias, Claude Code lanza un subagente que no ve la conversación y espera a que termine. En las de sesión actual el cambio dura ese turno: si respondéis después, continúa el modelo de la sesión.
+### Ejemplo para empezar
+Un cambio pequeño sirve para conocer el flujo:
 
-## Permisos de Claude Code
-Se permiten las skills `openspec-*` y la orden `openspec`. Para no confirmar otras órdenes, como los tests, añadidlas a `claudeAllow` en `sdd.config.yaml`. Quitar una regla de ahí no la borra de `.claude/settings.json`.
+```
+/os-propose cambio llamado add-slugify: función slugify(texto) que pasa a minúsculas, quita tildes y une las palabras con guiones. Con tests y sin dependencias.
+/os-apply add-slugify
+/os-verify add-slugify
+/os-archive add-slugify
+```
 
-## Cambiar modelos o fases
-Editad `sdd.config.yaml` **del proyecto** y ejecutad `sdd sync`. El fichero de la plantilla solo se usa como valor inicial en proyectos nuevos.
+## Recomendaciones
+- **Cambios pequeños:** uno por objetivo y por rama de git. Si la lista de tareas es muy larga, divididlo.
+- **Nada solo en el chat:** si una decisión importa, tiene que estar en la propuesta, porque apply y verify no leen la conversación.
+- **No cambiéis el modelo a mano:** cada comando pone el suyo. En las fases de sesión actual el cambio dura un turno: si respondéis después, contesta el modelo de la sesión.
+- **Empezad cada cambio con `/clear`:** el plan y el avance están en ficheros, no se pierde nada. No lo hagáis entre explore y propose, que comparten conversación.
+- **No os saltéis verify antes de archivar:** archive usa un modelo pequeño y no revisa el código.
+- **Commits** al aprobar la propuesta, al terminar la implementación verificada y al archivar.
 
-Para actualizar OpenSpec usad también `sdd sync`, **no `openspec update`**: este último usa vuestro perfil global y puede dejar el proyecto sin `verify`.
+## Configuración
+Editad `sdd.config.yaml` **del proyecto** y aplicad los cambios desde su carpeta:
+
+```bash
+node ~/soft/sdd-template/bin/sdd.mjs sync .
+```
+
+| Para cambiar | Dónde |
+|---|---|
+| Modelos, contexto de cada fase, agentes | `sdd.config.yaml` |
+| Órdenes que no piden confirmación | `claudeAllow` en `sdd.config.yaml`, p. ej. `["Bash(npm test *)"]` |
+| Stack y reglas de los documentos | `openspec/config.yaml` (no necesita `sync`) |
+
+- No editéis los comandos `os-*` ni las skills `openspec-*`: se regeneran con cada `sync`.
+- Quitar una regla de `claudeAllow` no la borra de `.claude/settings.json`.
+- El `sdd.config.yaml` de la plantilla solo da los valores iniciales de los proyectos nuevos.
+
+## Actualizar OpenSpec
+Usad `sdd sync`, **no `openspec update`**, que usa vuestro perfil global y puede dejar el proyecto sin `verify`. Se conservan las specs, los cambios y la configuración.
+
+1. Actualizad OpenSpec en el equipo y ejecutad `npm test` en la plantilla.
+2. En un repositorio, con todo en git, ejecutad `sync` y revisad `git diff`.
+3. Si está bien, cambiad `openspec.version` en su `sdd.config.yaml`, haced commit y seguid con los demás. Con `--stack node`, cambiad también la versión en `.github/workflows/ci.yml`.
+
+Actualizad todo el equipo a la vez: con versiones distintas, cada `sync` cambiaría las skills.
+
+## Problemas frecuentes
+| Síntoma | Solución |
+|---|---|
+| No aparece `/os-init` | Ejecutad `setup` y volved a abrir el agente |
+| No aparecen `/os-propose` y los demás | Volved a abrir el agente en la carpeta del proyecto |
+| Pide permiso para la orden `openspec` | Aceptad el diálogo de confianza de la carpeta. Las órdenes encadenadas pueden pedirlo igualmente |
+| Aviso de versión de OpenSpec | Es informativo: instalad la versión indicada o cambiad `openspec.version`. Con varias instalaciones de Node, `which -a openspec` muestra cuál se usa |
+| OpenCode responde con otro modelo | Corregid `models` en `sdd.config.yaml` y ejecutad `sync` |
