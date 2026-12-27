@@ -44,7 +44,9 @@ Haced commit de `openspec/`, `.agents/`, `.claude/`, `.opencode/`, `opencode.jso
 | 4 | `/os-apply cambio` | medio | limpio |
 | 5 | `/os-verify cambio` | alto | limpio |
 | 6 | Leer el informe (persona) | | |
-| 7 | `/os-archive cambio` | medio | sesión actual |
+| 7 | `/os-archive cambio` | bajo | sesión actual |
+
+Tras archivar, revisad el diff de `openspec/specs/` antes del commit.
 
 Cada comando cambia solo al modelo de su fase; no hace falta usar `/model`. En las fases limpias, Claude Code lanza un subagente que no ve la conversación y espera a que termine. En las de sesión actual el cambio dura ese turno: si respondéis después, continúa el modelo de la sesión.
 

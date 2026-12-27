@@ -16,7 +16,7 @@ models:
   medium:
     claude: sonnet
     opencode: claude-agent/sonnet
-  low:                 # sin uso por defecto; para tareas mecánicas
+  low:
     claude: haiku
     opencode: claude-agent/haiku
 
@@ -29,7 +29,7 @@ phases:
   propose: { model: high,   context: current }
   apply:   { model: medium, context: clean }
   verify:  { model: high,   context: clean }
-  archive: { model: medium, context: current }
+  archive: { model: low,    context: current }
 
 # Permisos extra de Claude Code, además de las skills openspec-* y la orden openspec.
 # Ejemplo para no confirmar los tests: ["Bash(npm test *)", "Bash(npm run typecheck *)"]

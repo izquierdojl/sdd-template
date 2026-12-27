@@ -10,7 +10,7 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 ## Decisiones tomadas
 - **OpenSpec** como herramienta SDD (ligera, válida para código existente). Spec Kit, Superpowers y BMAD quedaron descartados de inicio.
 - Comandos propios `os-*` que **llaman** a las skills `openspec-*`. No copiar ni editar las skills generadas: se pierden al actualizar.
-- Modelo alto = Opus, medio = Sonnet, bajo = Haiku (disponible, sin uso por defecto).
+- Modelo alto = Opus, medio = Sonnet, bajo = Haiku (solo archive; ver la comparación en el estado de las pruebas).
 - Contexto: explore y propose comparten sesión (son conversación). apply y verify van limpios en un subagente. archive va en la sesión actual porque pide confirmaciones.
 - Limpiar contexto en lugar de compactar: el plan y el avance están en ficheros.
 - Dos pausas humanas obligatorias: revisar la propuesta y leer el informe de verify.
