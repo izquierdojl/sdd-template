@@ -9,6 +9,8 @@ openspec:
 tools: [claude, opencode]
 
 # Niveles de modelo. OpenCode usa proveedor/modelo (comprobadlo con: opencode models)
+# y cada nivel puede ser de un proveedor distinto (p. ej. claude-agent/opus y
+# opencode-go/kimi-k3). Claude Code solo admite modelos de Claude.
 models:
   high:
     claude: opus
@@ -23,13 +25,16 @@ models:
 # Modelo por defecto de la sesión en el proyecto ("" = no tocarlo)
 session: high
 
-# context: current = sesión actual (conversación) | clean = subagente sin historial
+# model: un nivel de "models" o un modelo por agente, p. ej.
+#        { claude: sonnet, opencode: opencode-go/glm-5.4 }
+# subagent: true = subagente sin historial | false = sesión actual (conversación).
+# explore, propose y archive preguntan cosas: conviene dejarlos en false.
 phases:
-  explore: { model: high,   context: current }
-  propose: { model: high,   context: current }
-  apply:   { model: medium, context: clean }
-  verify:  { model: high,   context: clean }
-  archive: { model: low,    context: current }
+  explore: { model: high,   subagent: false }
+  propose: { model: high,   subagent: false }
+  apply:   { model: medium, subagent: true }
+  verify:  { model: high,   subagent: true }
+  archive: { model: low,    subagent: false }
 
 # Permisos extra de Claude Code, además de las skills openspec-* y la orden openspec.
 # Ejemplo para no confirmar los tests: ["Bash(npm test *)", "Bash(npm run typecheck *)"]

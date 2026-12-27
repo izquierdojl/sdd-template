@@ -93,6 +93,30 @@ test('avisa si OpenCode no tiene un modelo', (t) => {
   assert.doesNotMatch(stderr, /no tiene el modelo "claude-agent\/opus"/);
 });
 
+test('modelo por fase, mezcla de proveedores y subagent', (t) => {
+  const dir = tmpDir(t);
+  const file = path.join(dir, 'sdd.config.yaml');
+  const text = (p) => fs.readFileSync(path.join(dir, p), 'utf8');
+  run('init', dir);
+  const config = (apply) => fs.writeFileSync(file, text('sdd.config.yaml').replace(/^ {2}apply:.*$/m, `  apply: ${apply}`));
+  config('{ model: { claude: haiku, opencode: opencode-go/glm-5.4 }, subagent: false }');
+  run('sync', dir);
+  assert.match(text('.claude/commands/os-apply.md'), /model: haiku/);
+  assert.doesNotMatch(text('.claude/commands/os-apply.md'), /context: fork/);
+  assert.match(text('.opencode/commands/os-apply.md'), /model: opencode-go\/glm-5.4\nsubagent: false/);
+  config('{ model: medium, context: clean }'); // formato anterior
+  run('sync', dir);
+  assert.match(text('.claude/commands/os-apply.md'), /context: fork/);
+  config('{ model: medium, subagent: si }');
+  assert.throws(() => run('sync', dir), /true o false/);
+  config('{ model: medium, subagent: true, context: clean }');
+  assert.throws(() => run('sync', dir), /quitad "context"/);
+  config('{ model: { claude: haiku }, subagent: true }');
+  assert.throws(() => run('sync', dir), /falta phases\.apply\.model\.opencode/);
+  config('{ model: enorme, subagent: true }');
+  assert.throws(() => run('sync', dir), /falta models\.enorme\.claude/);
+});
+
 test('ayuda y errores', (t) => {
   const dir = path.join(tmpDir(t), 'nuevo');
   assert.match(run('--help'), /Uso: sdd init/);

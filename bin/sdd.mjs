@@ -23,6 +23,18 @@ function write(file, text) {
   fs.writeFileSync(file, text);
 }
 
+// El modelo es un nivel de "models" o un modelo por agente: { claude: ..., opencode: ... }
+const modelFor = (cfg, model, tool) => (typeof model === 'object' ? model?.[tool] : cfg.models?.[model]?.[tool]);
+
+// "context" es el formato anterior: clean = subagente
+const isSubagent = (phase) => phase.subagent ?? phase.context === 'clean';
+
+// Modelos que usan las fases y la sesión
+const usedModels = (cfg) => [
+  ...Object.entries(cfg.phases ?? {}).map(([name, p]) => [`phases.${name}.model`, p.model]),
+  ...(cfg.session ? [['session', cfg.session]] : []),
+];
+
 function loadConfig(project, tools) {
   const local = path.join(project, CONFIG);
   const file = fs.existsSync(local) ? local : path.join(ROOT, CONFIG);
@@ -32,15 +44,21 @@ function loadConfig(project, tools) {
   for (const tool of cfg.tools) {
     if (!COMMAND_DIR[tool]) fail(`${file}: agente no soportado "${tool}" (claude, opencode)`);
   }
-  const tiers = new Set(Object.values(cfg.phases ?? {}).map((p) => p.model));
-  if (cfg.session) tiers.add(cfg.session);
   for (const [name, phase] of Object.entries(cfg.phases ?? {})) {
     if (!fs.existsSync(path.join(ROOT, 'templates', `os-${name}.md`))) fail(`fase desconocida "${name}"`);
-    if (!['clean', 'current'].includes(phase.context)) fail(`fase "${name}": context debe ser clean o current`);
+    if (phase.subagent !== undefined && phase.context !== undefined) fail(`fase "${name}": quitad "context", ya está "subagent"`);
+    if (phase.context === undefined) {
+      if (typeof phase.subagent !== 'boolean') fail(`fase "${name}": subagent debe ser true o false`);
+    } else if (!['clean', 'current'].includes(phase.context)) fail(`fase "${name}": context debe ser clean o current`);
   }
-  for (const tier of tiers) {
+  for (const [key, model] of usedModels(cfg)) {
     for (const tool of cfg.tools) {
-      if (!cfg.models?.[tier]?.[tool]) fail(`falta models.${tier}.${tool}`);
+      const value = modelFor(cfg, model, tool);
+      if (typeof value === 'string' && value) {
+        if (tool === 'claude' && value.startsWith('opencode')) warn(`${key}: "${value}" no es un modelo de Claude Code`);
+        continue;
+      }
+      fail(typeof model === 'object' ? `falta ${key}.${tool}` : `falta models.${model}.${tool} (usado en ${key})`);
     }
   }
   if (!Array.isArray(cfg.claudeAllow ?? [])) fail(`${file}: "claudeAllow" debe ser una lista`);
@@ -62,11 +80,14 @@ function checkOpenCodeModels(cfg) {
     warn('no se han podido comprobar los modelos de OpenCode (opencode models)');
     return;
   }
-  const tiers = new Set([...Object.values(cfg.phases).map((p) => p.model), ...(cfg.session ? [cfg.session] : [])]);
-  for (const tier of tiers) {
-    const model = cfg.models[tier].opencode.split('#')[0];
+  const checked = new Set();
+  for (const [key, value] of usedModels(cfg)) {
+    const model = modelFor(cfg, value, 'opencode').split('#')[0];
+    if (checked.has(model)) continue;
+    checked.add(model);
     if (!available.includes(model)) {
-      warn(`OpenCode no tiene el modelo "${model}" (models.${tier}.opencode) y usaría otro sin avisar`);
+      const origin = typeof value === 'object' ? `${key}.opencode` : `models.${value}.opencode`;
+      warn(`OpenCode no tiene el modelo "${model}" (${origin}) y usaría otro sin avisar`);
     }
   }
 }
@@ -100,19 +121,19 @@ function render(tool, template, phase, cfg, allow = claudeAllow(cfg)) {
   const source = read(path.join(ROOT, 'templates', template));
   const [, front, body] = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const meta = YAML.parse(front);
-  const model = cfg.models[phase.model][tool];
-  const clean = phase.context === 'clean';
+  const model = modelFor(cfg, phase.model, tool);
+  const subagent = isSubagent(phase);
   const header = tool === 'claude'
     ? {
         description: meta.description,
         'argument-hint': meta['argument-hint'],
         model,
         // background: false = esperar al subagente, para no lanzar verify antes de que acabe apply
-        ...(clean && { context: 'fork', background: false }),
+        ...(subagent && { context: 'fork', background: false }),
         'allowed-tools': allow,
         'disable-model-invocation': true,
       }
-    : { description: meta.description, model, subagent: clean };
+    : { description: meta.description, model, subagent };
   return `---\n${YAML.stringify(header, { lineWidth: 0 })}---\n${MARK}\n${body}`;
 }
 
@@ -155,7 +176,7 @@ function setup() {
       warn(`${file} existe y no es de la plantilla; no se sobrescribe`);
       continue;
     }
-    const phase = { model: 'low', context: 'current' };
+    const phase = { model: 'low', subagent: false };
     const text = render(tool, 'global/os-init.md', phase, cfg, [`Bash(${sdd} init *)`]);
     write(file, text.replaceAll('{{sdd}}', sdd).replace('"sdd sync"', '"sdd setup"'));
     console.log(`Instalado /os-init para ${tool}: ${file}`);
@@ -166,7 +187,7 @@ function setSessionModel(project, cfg) {
   if (!cfg.session) return;
   const files = { claude: '.claude/settings.json', opencode: 'opencode.json' };
   for (const tool of cfg.tools) {
-    let model = cfg.models[cfg.session][tool];
+    let model = modelFor(cfg, cfg.session, tool);
     if (tool === 'opencode') model = model.split('#')[0]; // el modelo por defecto no admite variante
     const file = path.join(project, files[tool]);
     if (tool === 'opencode' && fs.existsSync(`${file}c`)) {
@@ -290,8 +311,8 @@ function install(command, project, { tools, stack }) {
 
   console.log(`\nListo: ${project}`);
   for (const [name, phase] of Object.entries(cfg.phases)) {
-    const models = cfg.tools.map((tool) => cfg.models[phase.model][tool]).join(' | ');
-    console.log(`  /os-${name.padEnd(8)} ${models}  (${phase.context === 'clean' ? 'contexto limpio' : 'sesión actual'})`);
+    const models = cfg.tools.map((tool) => modelFor(cfg, phase.model, tool)).join(' | ');
+    console.log(`  /os-${name.padEnd(8)} ${models}  (${isSubagent(phase) ? 'subagente, contexto limpio' : 'sesión actual'})`);
   }
   if (stack) console.log('\nSiguiente paso: npm install && npm test');
 }

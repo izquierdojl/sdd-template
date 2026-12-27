@@ -86,13 +86,36 @@ node ~/soft/sdd-template/bin/sdd.mjs sync .
 
 | Para cambiar | Dónde |
 |---|---|
-| Modelos, contexto de cada fase, agentes | `sdd.config.yaml` |
+| Modelos y subagente de cada fase, agentes | `sdd.config.yaml` |
 | Órdenes que no piden confirmación | `claudeAllow` en `sdd.config.yaml`, p. ej. `["Bash(npm test *)"]` |
 | Stack y reglas de los documentos | `openspec/config.yaml` (no necesita `sync`) |
 
 - No editéis los comandos `os-*` ni las skills `openspec-*`: se regeneran con cada `sync`.
 - Quitar una regla de `claudeAllow` no la borra de `.claude/settings.json`.
 - El `sdd.config.yaml` de la plantilla solo da los valores iniciales de los proyectos nuevos.
+
+### Modelo y subagente por fase
+```yaml
+phases:
+  apply:  { model: medium, subagent: true }    # un nivel de "models"
+  verify: { model: { claude: opus, opencode: opencode-go/kimi-k3 }, subagent: true }
+```
+
+- `subagent: true` ejecuta la fase en un subagente sin historial; `false`, en la sesión actual. Dejad en `false` las que preguntan cosas (explore, propose y archive).
+- Los agentes no leen este fichero: tras cambiarlo, ejecutad `sync` y volved a abrir el agente.
+- Los proyectos que usan `context: clean | current` siguen funcionando.
+
+### Varios proveedores en OpenCode
+Cada nivel o fase puede usar un proveedor distinto (suscripción de Claude, OpenCode Go...). Los nombres disponibles salen de `opencode models`. Claude Code solo usa los modelos del proveedor con el que está configurado.
+
+## Ver qué hacen los subagentes en OpenCode
+[opencode-agents-monitor](https://github.com/Dqz00116/opencode-agents-monitor) añade a la barra lateral el estado de cada subagente: herramienta en curso, contexto, tiempo, modelo y coste, con acceso a su sesión. Es un plugin de terceros (MIT) que cada persona instala si quiere. Para OpenCode 2.x solo existe en beta:
+
+```bash
+opencode plugin add opencode-agents-monitor@beta
+```
+
+Queda en `~/.config/opencode/cli.json`. Si la barra está oculta, pulsad `ctrl+x` y luego `b`.
 
 ## Actualizar OpenSpec
 Usad `sdd sync`, **no `openspec update`**, que usa vuestro perfil global y puede dejar el proyecto sin `verify`. Se conservan las specs, los cambios y la configuración.

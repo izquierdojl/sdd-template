@@ -17,7 +17,7 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 - Sin orquestador de terceros (no encontramos ninguno maduro). Encadenar apply y verify es una mejora opcional.
 
 ## Estructura
-- `sdd.config.yaml`: modelos, niveles, contexto por fase, versión de OpenSpec.
+- `sdd.config.yaml`: modelos, niveles, modelo y subagente por fase, versión de OpenSpec.
 - `templates/os-<fase>.md`: texto común de cada comando.
 - `templates/base/`: ficheros para carpetas nuevas. `templates/node/`: esqueleto de `--stack node`. `gitignore` y `github` van sin punto; el instalador se lo añade.
 - `templates/global/os-init.md`: comando global `/os-init`, que ejecuta `sdd init .`.
@@ -26,6 +26,7 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 
 ## Cómo funciona el instalador
 - Los agentes no leen modelos de un fichero externo: se **generan** los comandos con el modelo dentro.
+- `phases.<fase>.model` es un nivel o un modelo por agente; `subagent: true|false` sustituye a `context: clean|current`, que se sigue admitiendo.
 - Claude Code: `.claude/commands/os-*.md` (`model`, `context: fork`, `background: false`, `allowed-tools`). Se usan comandos y no skills para que OpenCode no los duplique.
 - OpenCode: `.opencode/commands/os-*.md` (`model`, `subagent`).
 - OpenSpec guarda el perfil como ajuste global: el instalador usa un `XDG_CONFIG_HOME` temporal.
