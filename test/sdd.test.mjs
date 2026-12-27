@@ -85,6 +85,14 @@ test('conserva los permisos existentes sin duplicar', (t) => {
   const { permissions } = JSON.parse(first);
   assert.equal(permissions.allow[0], 'Bash(ls *)');
   assert.ok(permissions.allow.includes('Bash(openspec *)'));
+  const windows = process.platform === 'win32';
+  assert.equal(permissions.allow.includes('PowerShell(openspec *)'), windows);
+
+  // Reglas añadidas desde Windows: un sync posterior en cualquier sistema las conserva
+  permissions.allow.push('PowerShell(openspec *)');
+  fs.writeFileSync(settings, JSON.stringify({ permissions }));
+  run('sync', dir);
+  assert.match(fs.readFileSync(path.join(dir, '.claude/commands/os-apply.md'), 'utf8'), /PowerShell\(openspec \*\)/);
   assert.deepEqual(permissions.deny, ['Read(.env)']);
 });
 

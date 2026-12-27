@@ -76,11 +76,21 @@ function loadConfig(project, tools) {
 }
 
 // En Windows, Claude Code puede usar PowerShell en lugar de Bash
-const shellRules = (command) => [`Bash(${command})`, `PowerShell(${command})`];
+const shellRules = (command, powershell = process.platform === 'win32') =>
+  [`Bash(${command})`, ...(powershell ? [`PowerShell(${command})`] : [])];
+
+// Un proyecto compartido que ya tiene las reglas de PowerShell las conserva al sincronizar
+// desde Linux, para que los ficheros no cambien según quién ejecute "sync"
+function usesPowerShell(project) {
+  const file = path.join(project, '.claude/settings.json');
+  return process.platform === 'win32' || (fs.existsSync(file) && read(file).includes('PowerShell(openspec *)'));
+}
 
 // Sin estos permisos Claude Code pregunta (o deniega, con -p) al cargar la skill de cada fase
-const claudeAllow = (cfg) => [
-  ...SKILLS.map((s) => `Skill(openspec-${s})`), ...shellRules('openspec *'), ...(cfg.claudeAllow ?? []),
+const claudeAllow = (cfg, project) => [
+  ...SKILLS.map((s) => `Skill(openspec-${s})`),
+  ...shellRules('openspec *', usesPowerShell(project)),
+  ...(cfg.claudeAllow ?? []),
 ];
 
 // OpenCode usa otro modelo sin avisar cuando el configurado no existe
@@ -130,7 +140,7 @@ function withOpenSpec(cfg, fn) {
   }
 }
 
-function render(tool, template, phase, cfg, allow = claudeAllow(cfg)) {
+function render(tool, template, phase, cfg, allow) {
   const source = readTemplate(path.join(ROOT, 'templates', template));
   const [, front, body] = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const meta = YAML.parse(front);
@@ -161,7 +171,7 @@ function generate(project, cfg) {
           warn(`${path.relative(project, file)} existe y no es de la plantilla; no se sobrescribe`);
           continue;
         }
-        write(file, render(tool, `os-${name}.md`, phase, cfg));
+        write(file, render(tool, `os-${name}.md`, phase, cfg, claudeAllow(cfg, project)));
       }
     }
     // Borra comandos generados antes que ya no estén en la configuración
@@ -236,7 +246,7 @@ function setClaudePermissions(project, cfg) {
     }
   }
   const current = json.permissions?.allow ?? [];
-  const missing = claudeAllow(cfg).filter((rule) => !current.includes(rule));
+  const missing = claudeAllow(cfg, project).filter((rule) => !current.includes(rule));
   if (!missing.length) return;
   json.permissions = { ...json.permissions, allow: [...current, ...missing] };
   write(file, `${JSON.stringify(json, null, 2)}\n`);
