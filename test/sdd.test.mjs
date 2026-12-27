@@ -27,7 +27,7 @@ test('init y sync', (t) => {
   assert.match(text('.opencode/commands/os-verify.md'), /subagent: true/);
   assert.equal(JSON.parse(text('opencode.json')).autoupdate, false);
   assert.equal(JSON.parse(text('.claude/settings.json')).model, 'opus');
-  assert.ok(fs.existsSync(file('.claude/skills/openspec-verify-change/SKILL.md')));
+  assert.ok(fs.lstatSync(file('.claude/skills/openspec-verify-change')).isDirectory()); // copia, no enlace
   assert.match(text('openspec/config.yaml'), /Language: Spanish[\s\S]*MariaDB/);
   assert.match(text('.claude/commands/os-apply.md'), /allowed-tools:[\s\S]*Skill\(openspec-apply-change\)/);
   assert.ok(!fs.existsSync(file('AGENTS.md'))); // proyecto existente: no se añade la base
@@ -46,13 +46,20 @@ test('init y sync', (t) => {
   assert.equal(text('openspec/config.yaml').match(/^context:/gm).length, 1);
 
   run('init', dir); // repetir init no rompe nada
+
+  // Un enlace que git en Windows ha dejado como fichero de texto se repara
+  const skill = file('.claude/skills/openspec-explore');
+  fs.rmSync(skill, { recursive: true });
+  fs.writeFileSync(skill, '../../.agents/skills/openspec-explore');
+  run('sync', dir);
+  assert.ok(fs.existsSync(path.join(skill, 'SKILL.md')));
 });
 
 test('proyecto nuevo solo con Claude Code y esqueleto', (t) => {
   const dir = path.join(tmpDir(t), 'sub', 'Mi App');
   const text = (p) => fs.readFileSync(path.join(dir, p), 'utf8');
   run('init', dir, '--tools', 'claude', '--stack', 'node');
-  for (const p of ['.git', '.gitignore', 'AGENTS.md', 'CLAUDE.md', 'tsconfig.json', '.env.example', '.github/workflows/ci.yml']) {
+  for (const p of ['.git', '.gitignore', '.gitattributes', 'AGENTS.md', 'CLAUDE.md', 'tsconfig.json', '.env.example', '.github/workflows/ci.yml']) {
     assert.ok(fs.existsSync(path.join(dir, p)), p);
   }
   assert.equal(JSON.parse(text('package.json')).name, 'mi-app');
@@ -84,9 +91,12 @@ test('avisa si OpenCode no tiene un modelo', (t) => {
   const dir = tmpDir(t);
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'opencode'), '#!/bin/sh\necho claude-agent/opus\n', { mode: 0o755 });
+  if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'opencode.cmd'), '@echo claude-agent/opus\r\n');
+  else fs.writeFileSync(path.join(bin, 'opencode'), '#!/bin/sh\necho claude-agent/opus\n', { mode: 0o755 });
+  // En Windows la variable se llama "Path"
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH');
   const { status, stderr } = spawnSync('node', [cli, 'init', path.join(dir, 'p')], {
-    encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    encoding: 'utf8', env: { ...process.env, [key]: `${bin}${path.delimiter}${process.env[key]}` },
   });
   assert.equal(status, 0);
   assert.match(stderr, /no tiene el modelo "claude-agent\/sonnet"/);
@@ -137,7 +147,7 @@ test('setup instala /os-init global sin tocar uno ajeno', (t) => {
   assert.equal(setup().stderr, ''); // repetirlo actualiza el fichero propio
   const text = fs.readFileSync(claude, 'utf8');
   assert.match(text, /model: haiku/);
-  assert.ok(text.includes(`node "${cli}" init . $ARGUMENTS`));
+  assert.ok(text.includes(`node "${cli.replaceAll(path.sep, '/')}" init . $ARGUMENTS`));
   assert.doesNotMatch(text, /\{\{sdd\}\}|context: fork/);
   assert.match(fs.readFileSync(opencode, 'utf8'), /model: claude-agent\/haiku/);
   fs.writeFileSync(claude, 'mío');
@@ -147,7 +157,7 @@ test('setup instala /os-init global sin tocar uno ajeno', (t) => {
 
 test('no inicia en la carpeta personal', (t) => {
   const dir = tmpDir(t);
-  const { status, stderr } = spawnSync('node', [cli, 'init', dir], { encoding: 'utf8', env: { ...process.env, HOME: dir } });
+  const { status, stderr } = spawnSync('node', [cli, 'init', dir], { encoding: 'utf8', env: { ...process.env, HOME: dir, USERPROFILE: dir } });
   assert.equal(status, 1);
   assert.match(stderr, /carpeta personal/);
   assert.deepEqual(fs.readdirSync(dir), []);

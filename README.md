@@ -3,7 +3,7 @@
 Prepara proyectos para trabajar con especificaciones (SDD): instala OpenSpec y los comandos `/os-*` para Claude Code y OpenCode. Cada fase usa su propio modelo, y las de implementar y verificar trabajan con contexto limpio.
 
 ## Preparar el equipo (una vez)
-Requisitos: Linux, git, Node 22.20.0 o superior, y Claude Code u OpenCode 2.6 o superior.
+Requisitos: Linux o Windows, git, Node 22.20.0 o superior, y Claude Code u OpenCode 2.6 o superior.
 
 ```bash
 npm install -g @fission-ai/openspec@2.4.2
@@ -13,6 +13,7 @@ npm install
 node bin/sdd.mjs setup    # instala el comando global /os-init
 ```
 
+- En Windows usad PowerShell y clonad en `$HOME\soft\sdd-template`. Los comandos `node ...` son los mismos; para preparar la carpeta de un proyecto: `mkdir $HOME\soft\mi-app; cd $HOME\soft\mi-app`.
 - Si movéis la carpeta de la plantilla, repetid `setup`: el comando guarda su ruta.
 - Con OpenCode, comprobad con `opencode models` que existen los modelos de `sdd.config.yaml`. Si falta alguno, OpenCode usa otro sin avisar.
 - Opcional: `npm link` permite escribir `sdd` en lugar de `node ~/soft/sdd-template/bin/sdd.mjs`. Requiere que la carpeta `bin` de `npm prefix -g` esté en el PATH.
@@ -90,6 +91,8 @@ node ~/soft/sdd-template/bin/sdd.mjs sync .
 | Órdenes que no piden confirmación | `claudeAllow` en `sdd.config.yaml`, p. ej. `["Bash(npm test *)"]` |
 | Stack y reglas de los documentos | `openspec/config.yaml` (no necesita `sync`) |
 
+- Si en Windows Claude Code usa PowerShell, repetid cada regla de `claudeAllow` como `PowerShell(...)`.
+- Las skills de `.claude/skills` son copias, no enlaces, para que el repositorio funcione en Linux y Windows. En un proyecto iniciado antes, ejecutad `sync` y haced commit.
 - No editéis los comandos `os-*` ni las skills `openspec-*`: se regeneran con cada `sync`.
 - Quitar una regla de `claudeAllow` no la borra de `.claude/settings.json`.
 - El `sdd.config.yaml` de la plantilla solo da los valores iniciales de los proyectos nuevos.

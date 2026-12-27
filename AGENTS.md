@@ -3,7 +3,7 @@
 Responde en español. Este repo es una **plantilla**: instala OpenSpec y comandos propios en otros proyectos. No es una aplicación.
 
 ## Equipo y objetivo
-- 3 desarrolladores, Linux. Proyectos nuevos y existentes en Node.js, TypeScript y MariaDB.
+- 3 desarrolladores, Linux y Windows. Proyectos nuevos y existentes en Node.js, TypeScript y MariaDB.
 - Agentes: Claude Code y OpenCode 2.6 o superior. La plantilla debe ser agnóstica al agente.
 - Objetivo: no configurar SDD a mano en cada proyecto y decidir el modelo de cada comando desde un fichero.
 
@@ -30,7 +30,8 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 - Claude Code: `.claude/commands/os-*.md` (`model`, `context: fork`, `background: false`, `allowed-tools`). Se usan comandos y no skills para que OpenCode no los duplique.
 - OpenCode: `.opencode/commands/os-*.md` (`model`, `subagent`).
 - OpenSpec guarda el perfil como ajuste global: el instalador usa un `XDG_CONFIG_HOME` temporal.
-- `--scope project`: sin ello las skills van a `~/.agents/skills`. Quedan en `.agents/skills`, enlazadas desde `.claude/skills`.
+- `--scope project`: sin ello las skills van a `~/.agents/skills`. Quedan en `.agents/skills`; el instalador cambia los enlaces de `.claude/skills` por copias (git en Windows los rompe).
+- Windows: `openspec` y `opencode` se ejecutan con `cross-spawn` (son `.cmd`), las plantillas se leen normalizando CRLF y la CI prueba en Linux y Windows.
 - El modelo `high` se fija como modelo por defecto del proyecto (`.claude/settings.json`, `opencode.json`).
 - `background: false`: por defecto el subagente corre en segundo plano y se podría lanzar verify antes de acabar apply.
 - `/os-init` debe existir antes que el proyecto: `sdd setup` lo genera en `~/.claude/commands` y `~/.config/opencode/commands`, con la ruta de la plantilla dentro. Claude Code no vigila `.claude/commands/`: tras iniciar hay que reabrirlo.

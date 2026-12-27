@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import spawn from 'cross-spawn';
 import YAML from 'yaml';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,9 +19,18 @@ const COMMAND_DIR = { claude: '.claude/commands', opencode: '.opencode/commands'
 const warn = (msg) => console.warn(`AVISO: ${msg}`);
 const fail = (msg) => { console.error(`ERROR: ${msg}`); process.exit(1); };
 const read = (file) => fs.readFileSync(file, 'utf8');
+// Con git en Windows las plantillas pueden llegar con CRLF
+const readTemplate = (file) => read(file).replace(/\r\n/g, '\n');
 function write(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
+}
+// openspec y opencode son ".cmd" en Windows y execFileSync no los ejecuta
+function exec(command, args, opts) {
+  const result = spawn.sync(command, args, { encoding: 'utf8', stdio: 'pipe', ...opts });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw Object.assign(new Error(`${command} ha terminado con error`), result);
+  return result.stdout;
 }
 
 // El modelo es un nivel de "models" o un modelo por agente: { claude: ..., opencode: ... }
@@ -65,9 +75,12 @@ function loadConfig(project, tools) {
   return cfg;
 }
 
+// En Windows, Claude Code puede usar PowerShell en lugar de Bash
+const shellRules = (command) => [`Bash(${command})`, `PowerShell(${command})`];
+
 // Sin estos permisos Claude Code pregunta (o deniega, con -p) al cargar la skill de cada fase
 const claudeAllow = (cfg) => [
-  ...SKILLS.map((s) => `Skill(openspec-${s})`), 'Bash(openspec *)', ...(cfg.claudeAllow ?? []),
+  ...SKILLS.map((s) => `Skill(openspec-${s})`), ...shellRules('openspec *'), ...(cfg.claudeAllow ?? []),
 ];
 
 // OpenCode usa otro modelo sin avisar cuando el configurado no existe
@@ -75,7 +88,7 @@ function checkOpenCodeModels(cfg) {
   if (!cfg.tools.includes('opencode')) return;
   let available;
   try {
-    available = execFileSync('opencode', ['models'], { encoding: 'utf8', stdio: 'pipe', timeout: 20000 }).split(/\s+/);
+    available = exec('opencode', ['models'], { timeout: 20000 }).split(/\s+/);
   } catch {
     warn('no se han podido comprobar los modelos de OpenCode (opencode models)');
     return;
@@ -98,7 +111,7 @@ function withOpenSpec(cfg, fn) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sdd-'));
   const env = { ...process.env, XDG_CONFIG_HOME: tmp };
   if (cfg.openspec?.telemetry === false) env.OPENSPEC_TELEMETRY = '0';
-  const run = (args, opts = {}) => execFileSync('openspec', args, { env, encoding: 'utf8', ...opts });
+  const run = (args) => exec('openspec', args, { env });
   try {
     let version;
     try {
@@ -118,7 +131,7 @@ function withOpenSpec(cfg, fn) {
 }
 
 function render(tool, template, phase, cfg, allow = claudeAllow(cfg)) {
-  const source = read(path.join(ROOT, 'templates', template));
+  const source = readTemplate(path.join(ROOT, 'templates', template));
   const [, front, body] = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const meta = YAML.parse(front);
   const model = modelFor(cfg, phase.model, tool);
@@ -165,7 +178,8 @@ function generate(project, cfg) {
 // globales del usuario, con la ruta de esta copia de la plantilla.
 function setup() {
   const cfg = loadConfig(ROOT);
-  const sdd = `node "${path.join(ROOT, 'bin/sdd.mjs')}"`;
+  // Con "/" la ruta sirve igual en Bash, PowerShell y cmd
+  const sdd = `node "${path.join(ROOT, 'bin/sdd.mjs').replaceAll(path.sep, '/')}"`;
   const dirs = {
     claude: path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'commands'),
     opencode: path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'opencode/commands'),
@@ -177,7 +191,7 @@ function setup() {
       continue;
     }
     const phase = { model: 'low', subagent: false };
-    const text = render(tool, 'global/os-init.md', phase, cfg, [`Bash(${sdd} init *)`]);
+    const text = render(tool, 'global/os-init.md', phase, cfg, shellRules(`${sdd} init *`));
     write(file, text.replaceAll('{{sdd}}', sdd).replace('"sdd sync"', '"sdd setup"'));
     console.log(`Instalado /os-init para ${tool}: ${file}`);
   }
@@ -239,16 +253,34 @@ function addProjectContext(project, cfg, firstTime) {
   write(file, doc.toString({ lineWidth: 0 }));
 }
 
-// Copia una carpeta de templates/ sin sobrescribir nada. "gitignore" y "github"
-// van sin punto para que no actúen sobre este repositorio.
+// OpenSpec enlaza .claude/skills con .agents/skills. Git en Windows convierte esos
+// enlaces en ficheros de texto, así que se dejan copias, válidas en cualquier equipo.
+function portableSkills(project) {
+  const dir = path.join(project, '.claude/skills');
+  if (!fs.existsSync(dir)) return;
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.startsWith('openspec')) continue;
+    const skill = path.join(dir, name);
+    const source = path.join(project, '.agents/skills', name);
+    const stat = fs.lstatSync(skill);
+    // Un enlace que git ha dejado como fichero de texto con la ruta dentro
+    const broken = stat.isFile() && /^\.\.\/\.\.\/\.agents\/skills\//.test(read(skill));
+    if ((!stat.isSymbolicLink() && !broken) || !fs.existsSync(source)) continue;
+    fs.unlinkSync(skill);
+    fs.cpSync(source, skill, { recursive: true });
+  }
+}
+
+// Copia una carpeta de templates/ sin sobrescribir nada. "gitignore", "gitattributes"
+// y "github" van sin punto para que no actúen sobre este repositorio.
 function copyMissing(name, project) {
   const from = path.join(ROOT, 'templates', name);
   for (const entry of fs.readdirSync(from, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const source = path.join(entry.parentPath, entry.name);
-    const target = path.join(project, path.relative(from, source).replace(/^git(ignore$|hub\/)/, '.git$1'));
+    const target = path.join(project, path.relative(from, source).replace(/^git(ignore$|attributes$|hub(?=[\\/]))/, '.git$1'));
     if (fs.existsSync(target)) continue;
-    write(target, read(source).replaceAll('{{name}}', packageName(project)));
+    write(target, readTemplate(source).replaceAll('{{name}}', packageName(project)));
   }
 }
 
@@ -285,18 +317,20 @@ function install(command, project, { tools, stack }) {
   withOpenSpec(cfg, (run) => {
     fs.mkdirSync(project, { recursive: true });
     if (command === 'init') gitInit(project);
+    portableSkills(project); // repara enlaces rotos antes de que OpenSpec los lea
     const args = command === 'init'
       ? ['init', '--tools', cfg.tools.join(','), '--profile', 'custom', '--scope', 'project', '--no-animation',
          ...(cfg.openspec?.language ? ['--language', cfg.openspec.language] : []), project]
       : ['update', project];
     // Su salida recomienda comandos distintos a los os-*: solo se muestra si falla
     try {
-      run(args, { stdio: 'pipe' });
+      run(args);
     } catch (error) {
       fail(`openspec ${args[0]} ha fallado:\n${error.stdout ?? ''}${error.stderr ?? error.message}`);
     }
   });
 
+  portableSkills(project);
   if (!fs.existsSync(local)) {
     const text = read(path.join(ROOT, CONFIG));
     write(local, tools ? text.replace(/^tools:.*$/m, `tools: [${tools.join(', ')}]`) : text);

@@ -7,5 +7,5 @@
   "bin": { "sdd": "bin/sdd.mjs" },
   "engines": { "node": ">=22.20.0" },
   "scripts": { "test": "node --test test/*.test.mjs" },
-  "dependencies": { "yaml": "^2" }
+  "dependencies": { "cross-spawn": "^7", "yaml": "^2" }
 }
