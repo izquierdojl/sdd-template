@@ -1,0 +1,11 @@
+{
+  "name": "sdd-template",
+  "version": "0.1.0",
+  "description": "Plantilla SDD: OpenSpec + comandos os-* para Claude Code y OpenCode",
+  "private": true,
+  "type": "module",
+  "bin": { "sdd": "bin/sdd.mjs" },
+  "engines": { "node": ">=22.20.0" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "yaml": "^2" }
+}

@@ -1,0 +1,36 @@
+# Configuración SDD. Tras cambiar algo aquí, ejecutad: sdd sync <proyecto>
+
+openspec:
+  version: "2.4.2"   # versión probada con esta plantilla
+  language: ""       # idioma de los documentos, p. ej. "Spanish" (vacío = sin fijar)
+  telemetry: false
+
+# Agentes para los que se generan los comandos
+tools: [claude, opencode]
+
+# Niveles de modelo. OpenCode usa proveedor/modelo (comprobadlo con: opencode models)
+models:
+  high:
+    claude: opus
+    opencode: anthropic/claude-opus-5-6
+  medium:
+    claude: sonnet
+    opencode: anthropic/claude-sonnet-5-6
+
+# Modelo por defecto de la sesión en el proyecto ("" = no tocarlo)
+session: high
+
+# context: current = sesión actual (conversación) | clean = subagente sin historial
+phases:
+  explore: { model: high,   context: current }
+  propose: { model: high,   context: current }
+  apply:   { model: medium, context: clean }
+  verify:  { model: high,   context: clean }
+  archive: { model: medium, context: current }
+
+# Se añade a openspec/config.yaml solo si el proyecto aún no define "context"
+projectContext: |
+  Stack: Node.js, TypeScript en modo strict y MariaDB (no es MySQL: evitar sintaxis exclusiva de MySQL).
+  Los cambios de esquema se hacen solo mediante migraciones reversibles.
+  Cada escenario de la spec debe tener al menos un test.
+  Requieren aprobación humana: migraciones destructivas, autenticación y dependencias nuevas.
