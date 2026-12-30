@@ -136,6 +136,17 @@ test('modelo por fase, mezcla de proveedores y subagent', (t) => {
   assert.throws(() => run('sync', dir), /falta models\.enorme\.claude/);
 });
 
+test('versión de OpenSpec: latest no avisa, una fijada sí', (t) => {
+  const dir = tmpDir(t);
+  const file = path.join(dir, 'sdd.config.yaml');
+  const sync = () => spawnSync('node', [cli, 'sync', dir], { encoding: 'utf8' }).stderr;
+  run('init', dir, '--tools', 'claude');
+  assert.match(fs.readFileSync(file, 'utf8'), /^ {2}version: latest/m);
+  assert.doesNotMatch(sync(), /openspec .* instalado/);
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('version: latest', 'version: "0.0.1"'));
+  assert.match(sync(), /pide 0\.0\.1/);
+});
+
 test('ayuda y errores', (t) => {
   const dir = path.join(tmpDir(t), 'nuevo');
   assert.match(run('--help'), /Uso: sdd init/);

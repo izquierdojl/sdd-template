@@ -129,8 +129,9 @@ function withOpenSpec(cfg, fn) {
     } catch {
       fail(`no encuentro "openspec". Instaladlo con: npm install -g @fission-ai/openspec@${cfg.openspec?.version ?? 'latest'}`);
     }
-    if (cfg.openspec?.version && version !== cfg.openspec.version) {
-      warn(`openspec ${version} instalado; la plantilla se probó con ${cfg.openspec.version}`);
+    const wanted = cfg.openspec?.version ?? 'latest';
+    if (wanted !== 'latest' && version !== wanted) {
+      warn(`openspec ${version} instalado; ${CONFIG} pide ${wanted}`);
     }
     run(['config', 'set', 'profile', 'custom']);
     run(['config', 'set', 'workflows', JSON.stringify(WORKFLOWS)]);

@@ -6,7 +6,7 @@ Prepara proyectos para trabajar con especificaciones (SDD): instala OpenSpec y l
 Requisitos: Linux o Windows, git, Node 22.20.0 o superior, y Claude Code u OpenCode 2.6 o superior.
 
 ```bash
-npm install -g @fission-ai/openspec@2.4.2
+npm install -g @fission-ai/openspec@latest
 git clone https://github.com/izquierdojl/sdd-template.git ~/soft/sdd-template
 cd ~/soft/sdd-template
 npm install
@@ -123,11 +123,14 @@ Queda en `~/.config/opencode/cli.json`. Si la barra está oculta, pulsad `ctrl+x
 ## Actualizar OpenSpec
 Usad `sdd sync`, **no `openspec update`**, que usa vuestro perfil global y puede dejar el proyecto sin `verify`. Se conservan las specs, los cambios y la configuración.
 
-1. Actualizad OpenSpec en el equipo y ejecutad `npm test` en la plantilla.
-2. En un repositorio, con todo en git, ejecutad `sync` y revisad `git diff`.
-3. Si está bien, cambiad `openspec.version` en su `sdd.config.yaml`, haced commit y seguid con los demás. Con `--stack node`, cambiad también la versión en `.github/workflows/ci.yml`.
+Con `openspec.version: latest` (valor por defecto) la plantilla no comprueba la versión: actualizar es responsabilidad vuestra.
 
-Actualizad todo el equipo a la vez: con versiones distintas, cada `sync` cambiaría las skills.
+1. Actualizad OpenSpec en el equipo (`npm install -g @fission-ai/openspec@latest`) y ejecutad `npm test` en la plantilla.
+2. En cada proyecto, con todo en git, ejecutad `sync`, revisad `git diff` y haced commit.
+
+Actualizad todo el equipo a la vez: con versiones distintas, cada `sync` cambiaría las skills. La CI (la de la plantilla y la de `--stack node`) usa siempre la última publicada, así que una versión nueva puede hacerla fallar sin cambios vuestros.
+
+Para fijar una versión, poned `openspec.version: "x.y.z"` en el `sdd.config.yaml` del proyecto (y en su CI): `sync` avisará si la instalada no coincide. Los proyectos creados antes tienen un número: cambiadlo a `latest` si no lo queréis fijado.
 
 ## Problemas frecuentes
 | Síntoma | Solución |
@@ -135,5 +138,5 @@ Actualizad todo el equipo a la vez: con versiones distintas, cada `sync` cambiar
 | No aparece `/os-init` | Ejecutad `setup` y volved a abrir el agente |
 | No aparecen `/os-propose` y los demás | Volved a abrir el agente en la carpeta del proyecto |
 | Pide permiso para la orden `openspec` | Aceptad el diálogo de confianza de la carpeta. Las órdenes encadenadas pueden pedirlo igualmente |
-| Aviso de versión de OpenSpec | Es informativo: instalad la versión indicada o cambiad `openspec.version`. Con varias instalaciones de Node, `which -a openspec` muestra cuál se usa |
+| Aviso de versión de OpenSpec | Es informativo: instalad la versión indicada o poned `openspec.version: latest`. Con varias instalaciones de Node, `which -a openspec` muestra cuál se usa |
 | OpenCode responde con otro modelo | Corregid `models` en `sdd.config.yaml` y ejecutad `sync` |

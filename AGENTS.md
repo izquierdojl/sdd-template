@@ -17,7 +17,7 @@ Responde en español. Este repo es una **plantilla**: instala OpenSpec y comando
 - Sin orquestador de terceros (no encontramos ninguno maduro). Encadenar apply y verify es una mejora opcional.
 
 ## Estructura
-- `sdd.config.yaml`: modelos, niveles, modelo y subagente por fase, versión de OpenSpec.
+- `sdd.config.yaml`: modelos, niveles, modelo y subagente por fase, versión de OpenSpec (`latest` por defecto, sin comprobación).
 - `templates/os-<fase>.md`: texto común de cada comando.
 - `templates/base/`: ficheros para carpetas nuevas. `templates/node/`: esqueleto de `--stack node`. `gitignore` y `github` van sin punto; el instalador se lo añade.
 - `templates/global/os-init.md`: comando global `/os-init`, que ejecuta `sdd init .`.
@@ -50,6 +50,8 @@ Claude Code 2.1.358 y OpenSpec 2.4.2 con **modelos reales**, un cambio pequeño 
 Haiku 5.5 y Sonnet 5.6 en archive, 5 ejecuciones cada uno con `claude -p` en sesión nueva, sobre un cambio que añade, modifica, renombra y elimina requisitos:
 - Los dos dejaron en 3 de 3 los mismos requisitos que la orden `openspec archive`, y pararon en 2 de 2 al quedar una tarea sin terminar.
 - Coste medio al archivar: 0,013 $ con Haiku y 0,23 $ con Sonnet. Sonnet avisó además de que no había código que respaldara las tareas.
+
+OpenSpec 2.5.0 (29-12-2026): solo `npm test`; el ciclo con modelos no se ha repetido con sus skills, reescritas y más cortas.
 
 OpenCode 2.6.7 con un servidor de modelos **simulado**: carga los cinco comandos; propose corre en la sesión; apply y verify en sesión hija con su modelo. `opencode run "/os-..."` no expande el comando.
 
