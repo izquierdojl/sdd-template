@@ -56,7 +56,7 @@ Desde la terminal se hace lo mismo con `node ~/soft/sdd-template/bin/sdd.mjs ini
 2. **Proponer.** Crea `proposal.md`, las specs, `design.md` y `tasks.md` en `openspec/changes/<cambio>/`.
 3. **Revisar la propuesta.** Es el momento más barato para corregir. Comprobad el alcance, los supuestos, los casos de error y qué queda fuera. Pedid los cambios en la misma sesión y haced commit de la propuesta.
 4. **Implementar.** No ve la conversación: solo cuenta lo escrito en los documentos.
-5. **Verificar.** Compara el código con la spec y ejecuta typecheck y tests. No corrige nada.
+5. **Verificar.** Compara el código con las specs, las tareas y el diseño, y entrega un informe.
 6. **Leer el informe.** Si hay hallazgos CRITICAL, corregidlos y repetid `/os-verify`. Si el error está en la spec, corregid primero la spec.
 7. **Archivar.** Fusiona las specs del cambio en `openspec/specs/`. Revisad ese diff antes del commit.
 
